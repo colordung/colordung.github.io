@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>터렛 게임 검증</title></head>
+<body><h1>규칙 및 밸런스 검증</h1><pre id="out">실행 중…</pre>
+<script src="js/data.js"></script><script src="js/game.js"></script>
+<script>
+// 브라우저로 열면 규칙 검사와 자동 플레이 봇의 100스테이지 결과를 보여줍니다.
+{
+  const log = [], ok = (name, v) => log.push((v ? '통과  ' : '실패  ') + name);
+  const rand = seeded(7);
+
+  // 1. 무작위 건설·판매를 반복해도 길이 막히지 않고, 개발자가 건물을 통과하지 않는지
+  let sealed = 0, inside2 = 0, stuck = 0;
+  for (let m = 0; m < MAPS.length; m++) {
+    const g = new Game(m, 3); g.lives = 1e9;
+    for (let s = 0; s < 60 * 150 && g.state !== 'won'; s++) {
+      g.gold = 1e6;
+      if (g.state === 'ready') g.startWave();
+      if (s % 10 === 0) { const i = Math.floor(rand() * COLS * ROWS); if (rand() < 0.8) g.build(i, 'wall'); else g.sell(i); }
+      g.step(1 / 60);
+      for (const [x, y] of g.map.starts) if (g.field.dist[idx(x, y)] === Infinity) sealed++;
+      for (const q of g.monsters) if (!q.air) {
+        const c = g.cellOf(q);
+        if (g.blocked(c, -1)) inside2++;
+        if (g.field.dist[c] === Infinity && g.field.dist[idx(q.tx, q.ty)] === Infinity) stuck++;
+      }
+    }
+  }
+  ok('무작위 건설에도 출발→골인 경로 유지 (' + sealed + ')', !sealed);
+  ok('지상 개발자가 건물 안에 들어가지 않음 (' + inside2 + '프레임)', inside2 === 0);
+  ok('갇힌 개발자 없음 (' + stuck + ')', !stuck);
+
+  // 2. 아무것도 안 지으면 패배
+  let idle = 0;
+  for (let m = 0; m < 10; m++) { const g = new Game(m, 1); while (g.state === 'ready' || g.state === 'fight') { if (g.state === 'ready') g.startWave(); g.step(1 / 30); } if (g.state === 'lost') idle++; }
+  ok('방치하면 10개 지도 모두 패배 (' + idle + '/10)', idle === 10);
+
+  // 3. 봇: 경로를 많이 덮고 길게 만드는 자리를 탐욕적으로 고름
+  const play = (m, d) => {
+    const g = new Game(m, d);
+    const airLine = g.map.starts.flatMap(([x, y]) => { const t = g.map.goals.reduce((a, b) => Math.hypot(b[0]-x,b[1]-y) < Math.hypot(a[0]-x,a[1]-y) ? b : a); return Array.from({ length: 18 }, (_, k) => [x + (t[0]-x)*k/17, y + (t[1]-y)*k/17]); });
+    const count = {};
+    const len = f => g.map.starts.reduce((s, [a, b]) => s + f.dist[idx(a, b)], 0) / 10;
+    const walls = () => {                          // 벽 하나로 길이 2칸 이상 늘어나는 자리
+      for (let k = 0; k < 8 && g.gold > 130; k++) {
+        const now = len(g.field); let best = -1, gain = 2;
+        for (const [x, y] of g.paths().flat()) { const i = idx(x, y); if (g.whyNot(i, 'wall')) continue; const v = len(g.computeField(i)) - now; if (v > gain) { gain = v; best = i; } }
+        if (best < 0) return; g.build(best, 'wall');
+      }
+    };
+    const act = () => {
+      for (let guard = 0; guard < 40; guard++) {
+        const n = k => count[k] || 0, total = n('gun') + n('sniper') + n('pulse') + n('flak') + n('frost');
+        const want = n('gun') < 2 ? 'gun' : n('flak') < total * 0.2 ? 'flak' : n('pulse') < total * 0.22 ? 'pulse' : n('frost') < total * 0.1 ? 'frost' : n('sniper') < total * 0.25 ? 'sniper' : 'gun';
+        const ups = total >= 10 ? g.towers.map((t, i) => [t, i]).filter(([t]) => t && upgradeCost(t)).sort((a, b) => upgradeCost(a[0]) - upgradeCost(b[0])) : [];
+        if (ups.length && (guard % 2 || total > 24)) { if (!g.upgrade(ups[0][1])) return; continue; }
+        if (g.gold < TOWERS[want].cost) return;
+        const R = TOWERS[want].range, path = g.paths().flat(), base = g.map.starts.reduce((s, [x, y]) => s + g.field.dist[idx(x, y)], 0);
+        let best = -1, bv = -1;
+        for (let i = 0; i < COLS * ROWS; i++) {
+          if (g.solid[i] || g.towers[i]) continue;
+          const x = i % COLS, y = Math.floor(i / COLS);
+          const pts = want === 'flak' ? airLine : path;
+          let v = 0; for (const [a, b] of pts) if (Math.hypot(a - x, b - y) <= R) v++;
+          if (v <= bv - 12) continue;
+          if (path.some(p => p[0] === x && p[1] === y)) { const f = g.computeField(i); const len = g.map.starts.reduce((s, [a, b]) => s + f.dist[idx(a, b)], 0); if (len === Infinity) continue; v += Math.min(12, (len - base) / 10 * 1.5); }
+          if (v > bv && !g.whyNot(i, want)) { bv = v; best = i; }
+        }
+        if (best < 0) return;
+        g.build(best, want); count[want] = n(want) + 1;
+      }
+    };
+    while (g.state === 'ready' || g.state === 'fight') {
+      if (g.state === 'ready') { act(); walls(); g.startWave(); }
+      g.step(1 / 30);
+    }
+    return g;
+  };
+  log.push('', '봇 결과 (행: 지도, 열: 난이도 1~10, 숫자: 남은 인력 / x: 패배한 웨이브)');
+  let wins = 0, mins = [];
+  MAPS.forEach((M, m) => {
+    let row = '';
+    for (let d = 1; d <= 10; d++) { const g = play(m, d); if (g.state === 'won') wins++; row += (g.state === 'won' ? String(g.lives) : 'x' + g.wave).padStart(5); if (m === 0) mins.push((g.time / 60).toFixed(1)); }
+    log.push(row + '   ' + M.name);
+  });
+  log.push('', '승리 ' + wins + '/100', '야근 사무실 전투 시간(분): ' + mins.join(' '));
+  document.getElementById('out').textContent = log.join('\n');
+}
+</script></body></html>
