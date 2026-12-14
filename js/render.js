@@ -323,6 +323,12 @@ function drawGame(c, g, ui) {
     }
     c.globalAlpha = 1;
   }
+  for (const i of ui.marks) {                          // 튜토리얼: 배치할 칸
+    const [a, b] = [i % COLS, Math.floor(i / COLS)], x = px(flip ? b : a), y = px(flip ? a : b), p = Math.sin(ui.clock * 5) * 3;
+    c.lineWidth = 5; c.strokeStyle = '#3a1020'; c.beginPath(); c.roundRect(x - 23 - p / 2, y - 23 - p / 2, 46 + p, 46 + p, 9); c.stroke();
+    c.lineWidth = 3; c.strokeStyle = '#ffe07a'; c.stroke(); c.globalAlpha = 0.3; box(c, x - 22, y - 22, 44, 44, 8, '#ffe07a'); c.globalAlpha = 1;
+    c.save(); c.translate(x, y - 30 + p); fillPath(c, 'M-13-17H13L0 3Z', '#3a1020'); fillPath(c, 'M-8-14H8L0-2Z', '#ffe07a'); c.restore();
+  }
   // 배치 미리보기
   if (h && ui.tool) {
     const bad = ui.hoverWhy, x = h.x, y = h.y;

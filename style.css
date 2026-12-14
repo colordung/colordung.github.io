@@ -19,11 +19,15 @@ button.main:hover:not(:disabled){background:#ffe7b3}
 h1{font-size:clamp(40px,7vw,52px);line-height:1.05;color:#3a1020}
 .title p{max-width:30em;margin:10px 0 16px;color:#3a1020;font-weight:700}
 .title .sub{font:400 clamp(22px,3.4vw,28px)/1.2 Jua,"Malgun Gothic",sans-serif;color:#fff0d6;margin:6px 0 0}
-#progress{display:inline-block;margin-left:12px;color:#3a1020;font-weight:700}
+#progress{display:inline-block;margin-left:6px;color:#3a1020;font-weight:700}
 .maps{max-width:1240px;margin:auto;padding:28px max(16px,4vw) 56px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:32px 28px}
 .map canvas{width:100%;display:block;border-radius:12px}
 .map h3{font-size:23px;margin:10px 0 2px}
 .map p{font-size:14px;color:var(--soft);margin-bottom:8px}
+.map .about{font-size:16px;color:var(--cream);margin-bottom:12px}
+#tutorCard{width:100%}
+#tutor{background:var(--teal);color:#fff}#tutor:hover{background:#23a5a1}
+.title button{margin:0 4px 8px 0}
 .levels{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .levels button{padding:5px 0;line-height:1.15;min-height:66px;font-size:19px}
 .lv{display:block;font-size:15px}
@@ -81,6 +85,39 @@ h1{font-size:clamp(40px,7vw,52px);line-height:1.05;color:#3a1020}
   #play{grid-template:auto minmax(0,1fr)/minmax(0,1fr) 320px}.hud{grid-column:1/-1}
   .dock{align-content:start;overflow:auto}.tools{grid-template-columns:repeat(2,minmax(0,1fr))}.tools canvas{width:54px;height:54px}.info{height:auto}.controls{grid-template-columns:1fr 1fr}#next{grid-column:1/-1}
 }
+/* 대화 창과 튜토리얼 */
+dialog{width:min(460px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;border:0;border-radius:16px;padding:20px;background:var(--cream);color:#3a1020}
+dialog::backdrop{background:rgba(40,8,30,.72)}
+dialog h2{font-size:27px;line-height:1.2;margin-bottom:8px}
+dialog p{margin-bottom:10px}
+dialog .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;position:sticky;bottom:-20px;background:var(--cream);padding:8px 0}
+dialog .acts button{flex:1 1 130px;color:var(--cream)}
+dialog .acts .main{background:var(--coral);color:#3a1020}
+dialog .acts .main:hover{background:#ff9379}
+.slide{display:grid;grid-template-columns:4.6em minmax(0,1fr) 2em;align-items:center;gap:10px;min-height:48px}
+.slide input{width:100%;height:44px;margin:0;accent-color:#b32a41}.slide output{text-align:right;font-variant-numeric:tabular-nums}
+.check{display:flex;align-items:center;gap:10px;min-height:48px}.check input{width:22px;height:22px;margin:0;accent-color:#b32a41}
+#d-art{width:100%;display:block;border-radius:10px;margin-bottom:14px}
+dialog button:focus-visible,#result button:focus-visible{outline-color:#3a1020}
+.roster{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.roster li{display:flex;align-items:center;gap:10px;background:#ffe0b4;border-radius:10px;padding:5px 10px}
+.roster canvas{width:56px;height:56px;flex:none}
+.roster div{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:1px 12px;line-height:1.35}
+.roster strong,.roster small{grid-column:1/-1}.roster small{font-size:14px}
+.bar{display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
+.bar i{flex:1;height:7px;border-radius:4px;background:#d9ab7c;overflow:hidden}.bar b{display:block;height:100%;background:#b32a41}.bar~.bar b{background:var(--teal)}
+.coach{background:var(--butter);color:#3a1020;padding:10px 14px;display:flex;align-items:center;gap:8px 14px;min-height:84px}
+.coach p{flex:1;line-height:1.45}
+.coach div{display:flex;align-items:center;gap:8px;flex:none}
+.coach small{font-size:14px;white-space:nowrap;opacity:.75}
+.coach button{font-size:15px;padding:4px 12px;color:var(--cream)}.coach .main{background:var(--coral);color:#3a1020}
+#play.tut{grid-template-rows:auto auto minmax(0,1fr) auto}
+[data-hint=wall] #t-wall,[data-hint=gun] #t-gun,[data-hint=sniper] #t-sniper,[data-hint=pulse] #t-pulse,[data-hint=flak] #t-flak,[data-hint=frost] #t-frost,[data-hint=next] #next,[data-hint=up] #up,[data-hint=sell] #sell{animation:hint 1s ease-in-out infinite alternate}
+@keyframes hint{from{box-shadow:0 0 0 2px #ffe07a}to{box-shadow:0 0 0 6px #ffe07a}}
+@media(prefers-reduced-motion:reduce){[data-hint] button{animation-duration:0s!important;animation-iteration-count:1!important;animation-fill-mode:forwards!important}}
+@media(min-width:1000px) and (min-aspect-ratio:3/4){#play.tut{grid-template-rows:auto auto minmax(0,1fr)}.tut .coach,.tut .field{grid-column:1}.tut .dock{grid-column:2;grid-row:2/4}}
+@media(max-width:600px){.hero{height:545px}.coach{padding:7px 10px;min-height:82px;font-size:15px}#c-skip{display:none}}
+
 /* 세로로 긴 화면: 게임판을 크게, 조작 영역은 낮게 */
 @media(max-aspect-ratio:3/4){
   .field{padding:4px 8px}.dock{padding:8px 10px 10px;gap:8px}

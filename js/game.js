@@ -27,6 +27,19 @@ function towerStats(type, level) {
 const upgradeCost = t => t.type === 'wall' || t.level >= RULES.maxLevel
   ? null : Math.round(TOWERS[t.type].cost * UPGRADE_COST[t.level - 1]);
 
+// 구성원 목록을 출발 시각, 체력, 보상이 정해진 명단으로 바꿉니다.
+function buildWave(groups, hpScale, gold) {
+  const weight = groups.reduce((s, g) => s + g.count * MONSTERS[g.kind].hp, 0), spawns = [];
+  groups.forEach((g, gi) => {
+    const K = MONSTERS[g.kind];
+    for (let i = 0; i < g.count; i++) spawns.push({
+      t: gi * 3.5 + i * K.gap, kind: g.kind, hp: K.hp * hpScale, lane: i + gi, gold: Math.max(1, Math.round(gold * K.hp / weight)),
+    });
+  });
+  spawns.sort((a, b) => a.t - b.t);
+  return { groups, spawns };
+}
+
 // 지도·난이도가 같으면 언제나 같은 웨이브가 나옵니다.
 function makeWaves(mapIndex, diff) {
   const rnd = seeded(mapIndex * 1000 + diff * 17 + 5), total = RULES.waves(diff), out = [];
@@ -56,31 +69,24 @@ function makeWaves(mapIndex, diff) {
       kind, count: share ? Math.min(10 + 3 * w, Math.max(1, Math.round(points * share / MONSTERS[kind].hp))) : 1,
     }));
     const hpScale = RULES.baseHp * MAPS[mapIndex].hp * (1 + RULES.hpPerDiff * (diff - 1)) * RULES.hpPerWave ** (w - 1);
-    const weight = groups.reduce((s, g) => s + g.count * MONSTERS[g.kind].hp, 0);
-    const spawns = [];
-    groups.forEach((g, gi) => {
-      const K = MONSTERS[g.kind];
-      for (let i = 0; i < g.count; i++) spawns.push({
-        t: gi * 3.5 + i * K.gap, kind: g.kind, hp: K.hp * hpScale, lane: i + gi,
-        gold: Math.max(1, Math.round(RULES.waveGold(w) * K.hp / weight)),
-      });
-    });
-    spawns.sort((a, b) => a.t - b.t);
-    out.push({ groups, spawns });
+    out.push(buildWave(groups, hpScale, RULES.waveGold(w)));
   }
   return out;
 }
 
 class Game {
   constructor(mapIndex, diff) {
-    this.mapIndex = mapIndex; this.diff = diff; this.map = MAPS[mapIndex];
+    this.mapIndex = mapIndex; this.diff = diff;
+    this.practice = mapIndex < 0;                  // 튜토리얼: 실패하지 않고, 다음 퇴근도 직접 시작
+    this.map = this.practice ? TUTORIAL.map : MAPS[mapIndex];
     this.solid = new Uint8Array(COLS * ROWS);     // 0 빈 땅, 1 장애물, 2 물, 3 출발/골인
     const fill = (list, v) => { for (const [x, y, w = 1, h = 1] of list) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.solid[idx(x + i, y + j)] = v; };
     fill(this.map.rocks, 1); fill(this.map.water, 2); fill(this.map.starts, 3); fill(this.map.goals, 3);
     this.towers = new Array(COLS * ROWS).fill(null);
     this.monsters = []; this.shells = []; this.fx = [];
-    this.waves = makeWaves(mapIndex, diff);
+    this.waves = this.practice ? TUTORIAL.waves.map(w => buildWave(w.map(([kind, count]) => ({ kind, count })), RULES.baseHp, 80)) : makeWaves(mapIndex, diff);
     this.gold = RULES.startGold + RULES.startGoldPerDiff * (diff - 1) + (this.map.gold || 0);
+    if (this.practice) this.gold = TUTORIAL.gold;
     this.lives = RULES.lives; this.wave = 0; this.kills = 0;
     this.state = 'ready';                          // ready | fight | won | lost
     this.countdown = null;                         // 첫 웨이브는 플레이어가 시작
@@ -224,7 +230,7 @@ class Game {
       m.x = m.tx; m.y = m.ty; step -= d;
       const i = idx(m.tx, m.ty), n = this.field.next[i];
       if (m.air || this.field.dist[i] === 0) {     // 골인
-        m.dead = true; this.lives = Math.max(0, this.lives - K.leak);
+        m.dead = true; this.lives = Math.max(this.practice ? 1 : 0, this.lives - K.leak);
         this.fx.push({ type: 'leak', x: m.x, y: m.y, n: K.leak, t: 0, life: 1 });
         return;
       }
@@ -287,7 +293,7 @@ class Game {
     if (this.state === 'fight' && !this.queue.length && !this.monsters.length) {
       this.gold += RULES.clearGold(this.wave);
       if (this.wave >= this.waves.length) this.state = 'won';
-      else { this.state = 'ready'; this.countdown = RULES.prepTime; }
+      else { this.state = 'ready'; this.countdown = this.practice ? null : RULES.prepTime; }
     }
   }
   age(dt) { for (const f of this.fx) f.t += dt; this.fx = this.fx.filter(f => f.t < f.life); }

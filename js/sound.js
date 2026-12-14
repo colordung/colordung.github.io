@@ -2,7 +2,12 @@
 'use strict';
 
 const Sound = (() => {
-  let ac = null, out = null, noiseBuf = null, muted = false;
+  let ac = null, out = null, music = null, noiseBuf = null;
+  const vol = { muted: false, sfx: 0.8, music: 0.5, duck: 1 };
+  const apply = () => {                                    // 음량 설정을 실제 출력에 반영
+    if (!ac) return; const t = ac.currentTime;
+    out.gain.setTargetAtTime(vol.muted ? 0 : vol.sfx * 0.6, t, 0.02); music.gain.setTargetAtTime(vol.muted ? 0 : vol.music * 2 * vol.duck, t, 0.12);
+  };
   const lastAt = {};
 
   // 브라우저 정책상 첫 클릭이나 키 입력 이후에만 소리를 낼 수 있습니다.
@@ -12,12 +17,13 @@ const Sound = (() => {
         const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
         ac = new AC();
         const comp = ac.createDynamicsCompressor();            // 소리가 겹쳐도 찢어지지 않게
-        out = ac.createGain(); out.gain.value = muted ? 0 : 0.5;
+        out = ac.createGain(); music = ac.createGain(); out.gain.value = music.gain.value = 0; music.connect(comp);
         out.connect(comp); comp.connect(ac.destination);
         noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
         const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        apply();
       }
-      if (ac.state !== 'running') ac.resume().catch(() => {});
+      if (ac.state !== 'running' && !document.hidden) ac.resume().catch(() => {});
     } catch { ac = null; }
   }
 
@@ -58,15 +64,20 @@ const Sound = (() => {
     lose:    [1,    () => tune([392, 349, 311, 233], 0.2, 0.4, 0.2)],
   };
 
+  // 다른 탭으로 가면 멈추고, 돌아오면 이어서 재생
+  document.addEventListener('visibilitychange', () => { if (ac) (document.hidden ? ac.suspend() : ac.resume()).catch(() => {}); });
+
   return {
     unlock,
     play(name) {
-      if (muted || !ac || ac.state !== 'running') return;
+      if (vol.muted || !vol.sfx || !ac || ac.state !== 'running') return;
       const [gap, run] = BANK[name], now = ac.currentTime;
       if (now - (lastAt[name] ?? -9) < gap) return;
       lastAt[name] = now; run();
     },
-    mute(v) { muted = v; if (out) out.gain.value = v ? 0 : 0.5; },
+    set(v) { Object.assign(vol, v); apply(); },
+    // 배경음악이 나가는 통로. 소리를 낼 수 없거나 꺼져 있으면 null
+    musicBus: () => ac && ac.state === 'running' && !vol.muted && vol.music > 0 ? music : null,
     names: Object.keys(BANK),
   };
 })();
